@@ -8,11 +8,11 @@ from calibre.gui2 import info_dialog
 from qt.core import QDialog, QIcon, QPixmap
 
 from .asset_db import (
+    normalize,
     BookIndex,
     ensure_tag,
     json_or,
     sync_remote_asset_db,
-    normalize,
     tag_display_name,
     add_content_tag,
 )
@@ -126,23 +126,29 @@ def _sync_series(conn, calibre_db):
                 ),
             )
 
-        relation_count = conn.execute(
-            "SELECT COUNT(*) FROM ContentTag WHERE TAG_INTERNAL_ID=? AND TAG_TYPE='SERIES'",
-            (tag_internal_id,),
-        ).fetchone()[0]
+        # Instead of counting the rows in the Kindle DB, we use the Calibre total:
+        total_in_calibre = len(ordered_books)
+
         tag_data = json_or(tag["ADDITIONAL_DATA"], {})
-        if tag_data.get("total_member_count") != relation_count:
+        if tag_data.get("total_member_count") != total_in_calibre:
             stats["updated"] += 1
-        tag_data["total_member_count"] = relation_count
+        tag_data["total_member_count"] = total_in_calibre
+
         conn.execute(
             "UPDATE Tags SET CHILDREN_COUNT=?,ADDITIONAL_DATA=?,"
             "ROW_REVISION=COALESCE(ROW_REVISION,0)+1 WHERE TAG_INTERNAL_ID=?",
             (
-                relation_count,
+                total_in_calibre,
                 json.dumps(tag_data, ensure_ascii=False, separators=(",", ":")),
                 tag_internal_id,
             ),
         )
+
+        relation_count = conn.execute(
+            "SELECT COUNT(*) FROM ContentTag WHERE TAG_INTERNAL_ID=? AND TAG_TYPE='SERIES'",
+            (tag_internal_id,),
+        ).fetchone()[0]
+
         if relation_count >= 2:
             cursor = conn.execute(
                 "UPDATE Nodes SET VISIBILITY_WITH_GROUPING=COALESCE(VISIBILITY_WITH_GROUPING,0)|1,"
