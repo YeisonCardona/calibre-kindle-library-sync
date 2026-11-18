@@ -161,6 +161,22 @@ def add_content_tag(conn, tag, node, position=0, ordered=False, tag_type=None):
     return True
 
 
+def mark_not_downloaded(conn, file_path):
+    cursor = conn.execute(
+        """
+        UPDATE Nodes
+        SET DOWNLOAD_STATE = 'NOT_DOWNLOADED',
+            ARCHIVE = 1,
+            ROW_REVISION = COALESCE(ROW_REVISION, 0) + 1
+        WHERE TYPE = 'BOOK'
+          AND DOWNLOAD_STATE = 'DOWNLOADED'
+          AND LOCATION = ?
+        """,
+        (file_path,),
+    )
+    return cursor.rowcount == 1
+
+
 def sync_remote_asset_db(client, callback, source_data, backup_suffix, restart):
     """Apply callback to a local snapshot and replace the remote asset DB.
 
