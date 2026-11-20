@@ -1,4 +1,4 @@
-# Kindle Library Sync
+# Calibre Kindle - Library Sync (Series and Tags)
 
 This project is a Calibre plugin designed to synchronize **Series** and **Tags** (formerly known as Collections) between
 your Calibre library and your Kindle device.
@@ -44,6 +44,8 @@ To make the plugins accessible from the Calibre toolbar:
 2. A configuration window will open, allowing you to configure the synchronization process.
 3. Provide the required Kindle connection settings and select the synchronization options.
 4. Run the synchronization.
+
+![Configuration window](assets/sync_window.png)
 
 ### Important: Kindle Library Restart
 
