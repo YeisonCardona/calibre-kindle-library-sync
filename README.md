@@ -3,7 +3,9 @@
 This project is a Calibre plugin designed to synchronize **Series** and **Tags** (formerly known as Collections) between
 your Calibre library and your Kindle device.
 
-It is designed for modern Kindle firmware versions **5.20.2 and later**.
+> [!IMPORTANT]
+> Designed for Kindle firmware 5.20.2 and later, with the new Library UI enabled (the interface that replaces
+Collections with Tags).
 
 For older Kindle firmware versions, you can use the
 original [Kindle Series Manager](https://github.com/mlapaglia/kindle-series-manager) project.
@@ -88,6 +90,13 @@ editing the Kindle database.
 | Kindle          | Jailbroken device |
 | Kindle firmware | 5.20.2 or later   |
 | Connection      | SSH access        |
+
+The new Library UI, which replaces Collections with Tags, has been tested on these firmware versions:
+
+| Kindle firmware | Status    |
+|-----------------|-----------|
+| 5.20.2          | ✅ Tested |
+| 5.20.2.0.1      | ✅ Tested |
 
 For older firmware versions, consider using [Kindle Series Manager](https://github.com/mlapaglia/kindle-series-manager).
 
