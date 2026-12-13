@@ -1,26 +1,59 @@
 """Calibre action for syncing series and tags into Kindle's ksdk.asset.db."""
 
 import json
+import os
+import sys
 import uuid
 
 from calibre.gui2.actions import InterfaceAction
 from calibre.gui2 import info_dialog
 from qt.core import QDialog, QIcon, QPixmap
 
-from .asset_db import (
-    normalize,
-    BookIndex,
-    ensure_tag,
-    json_or,
-    sync_remote_asset_db,
-    tag_display_name,
-    add_content_tag,
-)
-from .ui_dialogs import (
-    KindleSSHDialog,
-    calibre_book_identity,
-    prepare_runtime_libraries,
-)
+from .credentials_ui import Ui_Dialog
+
+
+WINDOW_TITLE = "Library Sync - V{{VERSION}}"
+
+
+class KindleCredentialsDialog(QDialog):
+
+    def __init__(self, files, parent=None):
+        super().__init__(parent)
+
+        self.ui = Ui_Dialog()
+        self.ui.setupUi(self)
+
+        self.setWindowTitle(WINDOW_TITLE)
+
+    def get_credentials(self):
+        return {
+            "host": self.ui.lineEdit_ip.text().strip(),
+            "port": int(self.ui.lineEdit_port.text().strip()),
+            "username": self.ui.lineEdit_user.text().strip(),
+            "password": self.ui.lineEdit_password.text(),
+        }
+
+    def restart_requested(self):
+        return self.ui.checkBox_restart_library.isChecked()
+
+    def sync_options(self):
+        return {
+            "series": self.ui.checkBox_sync_series.isChecked(),
+            "tags": self.ui.checkBox_sync_tags.isChecked(),
+        }
+
+
+def calibre_book_identity(book):
+    """Convert a Calibre metadata object to plain title/identifier data."""
+    identifiers = getattr(book, "identifiers", None)
+    if callable(identifiers):
+        identifiers = identifiers()
+    if not isinstance(identifiers, dict):
+        try:
+            identifiers = book.get("identifiers", {})
+        except Exception:
+            identifiers = {}
+    return book.title, identifiers if isinstance(identifiers, dict) else {}
 
 
 def _series_tag_data(name, member_count):
@@ -273,12 +306,53 @@ class SynchronizeSeriesAndTags(InterfaceAction):
             self.qaction.setIcon(QIcon(pixmap))
         self.qaction.triggered.connect(self.run)
 
+    def import_modules(self):
+        from kindle_lib import asset_db
+
+        globals().update(
+            {
+                "normalize": asset_db.normalize,
+                "BookIndex": asset_db.BookIndex,
+                "ensure_tag": asset_db.ensure_tag,
+                "json_or": asset_db.json_or,
+                "sync_remote_asset_db": asset_db.sync_remote_asset_db,
+                "tag_display_name": asset_db.tag_display_name,
+                "add_content_tag": asset_db.add_content_tag,
+            }
+        )
+
+    def _get_lib_path(self):
+        plugin_dir = os.path.dirname(os.path.abspath(__file__))
+        target_lib_dir = os.path.join(plugin_dir, "_sync_manager")
+        real_lib_path = os.path.join(target_lib_dir, "lib")
+
+        if not os.path.exists(real_lib_path):
+            if ".zip" in plugin_dir:
+                zip_path = plugin_dir.split(".zip")[0] + ".zip"
+                plugins_dir = os.path.dirname(zip_path)
+                target_lib_dir = os.path.join(plugins_dir, "_sync_manager")
+                real_lib_path = os.path.join(target_lib_dir, "lib")
+                if not os.path.exists(real_lib_path):
+                    os.makedirs(target_lib_dir, exist_ok=True)
+                    import zipfile
+
+                    with zipfile.ZipFile(zip_path, "r") as z:
+                        for filename in z.namelist():
+                            if filename.startswith("lib/"):
+                                z.extract(filename, target_lib_dir)
+        return real_lib_path
+
     def run(self):
-        prepare_runtime_libraries(__file__, "_sync_manager")
-        dialog = KindleSSHDialog(self.gui)
+        runtime_lib_path = self._get_lib_path()
+        if runtime_lib_path not in sys.path:
+            sys.path.insert(0, runtime_lib_path)
+
+        self.import_modules()
+
+        dialog = KindleCredentialsDialog(self.gui)
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
-        from .ssh_client import KindleSSHClient
+        from kindle_lib.ssh_client import KindleSSHClient
 
         client = KindleSSHClient()
         try:
@@ -292,7 +366,6 @@ class SynchronizeSeriesAndTags(InterfaceAction):
                     callback=_sync_series,
                     source_data=self.gui.current_db.new_api,
                     backup_suffix="backup_series",
-                    restart=False,  # NO restart
                 )
 
             if dialog.sync_options()["tags"]:
@@ -301,8 +374,10 @@ class SynchronizeSeriesAndTags(InterfaceAction):
                     callback=_sync_tags,
                     source_data=self.gui.current_db.new_api,
                     backup_suffix="backup_series_tags",
-                    restart=dialog.restart_requested(),
                 )
+
+            if dialog.restart_requested():
+                client.restart_library()
 
             info_dialog(
                 self.gui,
