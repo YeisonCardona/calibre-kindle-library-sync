@@ -1,3 +1,4 @@
+import time
 import paramiko
 
 
@@ -43,9 +44,7 @@ class KindleSSHClient:
         error = stderr.read().decode("utf-8", errors="replace")
 
         if exit_code != 0:
-            raise RuntimeError(
-                f"Remote command failed ({exit_code}): {error.strip()}"
-            )
+            raise RuntimeError(f"Remote command failed ({exit_code}): {error.strip()}")
 
         return output.strip()
 
@@ -75,5 +74,9 @@ class KindleSSHClient:
             return False
 
         transport = self.ssh.get_transport()
-
         return transport is not None and transport.is_active()
+
+    def restart_library(self):
+        self.execute("stop kppmainapp")
+        time.sleep(1)
+        self.execute("start kppmainapp")
