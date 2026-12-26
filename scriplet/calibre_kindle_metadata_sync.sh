@@ -40,12 +40,36 @@ cleanup() {
 }
 
 restart_kindle_services() {
-    stop kppmainapp >/dev/null
-    sleep 1
-    start kppmainapp >/dev/null
-    sleep 1
-    lipc-set-prop com.lab126.appmgrd start 'app://com.lab126.KPPMainApp?view=KPP_LIBRARY' >/dev/null
+    local tries=0
+    local max_tries=10
+
+    stop kppmainapp >/dev/null 2>&1 || true
+    sleep 2
+
+    start kppmainapp >/dev/null 2>&1 || true
+
+    # Esperar a que kppmainapp tenga PID activo antes de pedir la vista
+    while [ "$tries" -lt "$max_tries" ]; do
+        if pgrep -f '[k]ppmainapp' >/dev/null 2>&1; then
+            break
+        fi
+        tries=$((tries + 1))
+        sleep 1
+    done
+
+    sleep 2
+
+    # Reintentar abrir la librería; si falla, no tumbar el script
+    tries=0
+    while [ "$tries" -lt 5 ]; do
+        if lipc-set-prop com.lab126.appmgrd start 'app://com.lab126.KPPMainApp?view=KPP_LIBRARY' >/dev/null 2>&1; then
+            break
+        fi
+        tries=$((tries + 1))
+        sleep 2
+    done
 }
+
 trap cleanup EXIT
 
 synchronize() {
@@ -298,4 +322,4 @@ on_run() {
   printf '\n\nKindle services will restart briefly...\n'
   sleep 2
   restart_kindle_services;
-  }
+}
